@@ -1,0 +1,16 @@
+name: subscription_models
+version: "1.0.0"
+config-version: 2
+
+profile: subscription_models
+
+model-paths: ["models"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  subscription_models:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
