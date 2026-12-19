@@ -1,0 +1,8 @@
+target/
+dbt_packages/
+logs/
+.dbt/
+__pycache__/
+*.pyc
+.env
+.DS_Store
