@@ -1,0 +1,32 @@
+version: 2
+
+models:
+  - name: agg_revenue_by_plan
+    description: >
+      Monthly recognized revenue aggregated by plan and currency. Grain is one
+      row per revenue_month, plan_id and currency. Only active and past_due
+      subscriptions are counted, so canceled tails are excluded. Currencies are
+      not converted.
+    columns:
+      - name: revenue_month
+        description: First day of the recognized month.
+        tests:
+          - not_null
+      - name: plan_id
+        description: Plan the subscriptions were on.
+        tests:
+          - not_null
+      - name: currency
+        description: ISO currency code of the summed amounts.
+        tests:
+          - not_null
+      - name: active_subscriptions
+        description: Distinct subscriptions contributing revenue that month.
+        tests:
+          - not_null
+      - name: recognized_mrr_cents
+        description: Total recognized MRR in cents.
+        tests:
+          - not_null
+      - name: recognized_mrr
+        description: Total recognized MRR in major currency units.
