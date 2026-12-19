@@ -1,0 +1,130 @@
+version: 2
+
+sources:
+  - name: billing
+    description: Raw billing tables synced from the subscription system.
+    tables:
+      - name: subscriptions
+        description: >
+          One row per subscription snapshot, including historical updates.
+        columns:
+          - name: subscription_id
+            tests:
+              - not_null
+          - name: status
+            tests:
+              - not_null
+
+models:
+  - name: stg_subscriptions
+    description: >
+      Cleaned subscription snapshots. Grain is one row per subscription_id,
+      keeping the latest record by updated_at. Status is lowercased and
+      trimmed; currency is uppercased.
+    columns:
+      - name: subscription_id
+        description: Primary key of the subscription.
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Customer that owns the subscription.
+        tests:
+          - not_null
+      - name: status
+        description: Normalized subscription status.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["trialing", "active", "past_due", "canceled"]
+      - name: started_on
+        description: Date the subscription started.
+        tests:
+          - not_null
+      - name: ended_on
+        description: Date the subscription ended, null while open.
+      - name: mrr_cents
+        description: Monthly recurring revenue in cents of the source currency.
+        tests:
+          - not_null
+      - name: currency
+        description: ISO currency code of mrr_cents.
+        tests:
+          - not_null
+
+  - name: fct_subscription_revenue
+    description: >
+      Recognized subscription revenue per revenue_month. Grain is one row per
+      subscription_id per revenue_month. Trialing and zero-MRR rows are
+      excluded. Caveat: months are recognized in full, with no mid-month
+      proration. Currency is not converted.
+    columns:
+      - name: subscription_id
+        description: Subscription earning revenue in this month.
+        tests:
+          - not_null
+      - name: customer_id
+        description: Customer that owns the subscription.
+        tests:
+          - not_null
+      - name: plan_id
+        description: Plan active on the subscription.
+      - name: status
+        description: Subscription status at extraction time.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["active", "past_due", "canceled"]
+      - name: currency
+        description: ISO currency code; filter to one currency before summing.
+        tests:
+          - not_null
+      - name: revenue_month
+        description: First day of the recognized month.
+        tests:
+          - not_null
+      - name: recognized_mrr_cents
+        description: Recognized MRR in cents.
+        tests:
+          - not_null
+      - name: recognized_mrr
+        description: Recognized MRR in major currency units.
+
+semantic_models:
+  - name: subscription_revenue
+    description: Monthly recognized subscription revenue at subscription-month grain.
+    model: ref('fct_subscription_revenue')
+    defaults:
+      agg_time_dimension: revenue_month
+    entities:
+      - name: subscription
+        type: primary
+        expr: subscription_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+    dimensions:
+      - name: revenue_month
+        type: time
+        type_params:
+          time_granularity: month
+      - name: plan
+        type: categorical
+        expr: plan_id
+      - name: currency
+        type: categorical
+    measures:
+      - name: recognized_mrr_cents
+        description: Recognized monthly recurring revenue in cents.
+        agg: sum
+        expr: recognized_mrr_cents
+
+metrics:
+  - name: recognized_mrr
+    description: >
+      Monthly recurring revenue recognized by revenue_month. Filter to a
+      single currency before comparing across periods.
+    label: Recognized MRR
+    type: simple
+    type_params:
+      measure: recognized_mrr_cents
